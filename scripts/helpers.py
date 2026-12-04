@@ -20,6 +20,40 @@ NA_VALUES = ["NULL", "", "N/A", "NAN", "NaN", "nan", "Nan", "n/a", "null"]
 REGIONS_CONFIG = "regions_definition_config.yaml"
 
 
+def get_validation_years(config):
+    """Return model and reference years with backward-compatible defaults."""
+    validation = config["network_validation"]
+
+    model_year = validation.get("model_year")
+    if model_year is None:
+        model_year = validation["year"][0]
+
+    reference_year = validation.get("reference_year")
+    if reference_year is None:
+        reference_year = model_year
+
+    return int(model_year), int(reference_year)
+
+
+def select_reference_year(df, year):
+    """Select the latest eligible observation year independently per region."""
+    eligible = df.loc[df["Year"] <= year].copy()
+
+    latest = eligible.groupby("region")["Year"].transform("max")
+    selected = eligible.loc[eligible["Year"].eq(latest)]
+
+    for region, selected_year in selected.groupby("region")["Year"].first().items():
+        if selected_year != year:
+            logger.warning(
+                "%s: requested reference year %s, using %s",
+                region,
+                year,
+                selected_year,
+            )
+
+    return selected
+
+
 IRENA_TECHNOLOGY_MAPPING = {
     "Solar photovoltaic": "solar",
     "Solar thermal energy": "solar",

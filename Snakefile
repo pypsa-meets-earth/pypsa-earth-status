@@ -10,7 +10,7 @@ sys.path.append("./scripts")
 from os.path import normpath, exists, isdir
 from shutil import copyfile, move
 
-from helpers import create_country_list
+from helpers import create_country_list, get_validation_years
 
 # Create a temporary backup of the validation results before Snakemake deletes it
 if exists("results/health_status.csv"):
@@ -28,7 +28,7 @@ validation_config = config["network_validation"]
 
 network_path = validation_config["network_path"]
 countries = validation_config["countries"]
-years = validation_config["year"]
+model_year, reference_year = get_validation_years(config)
 
 validation_name = validation_config["name"]
 
@@ -188,6 +188,7 @@ rule build_reference_statistics:
         gen_ember="resources/clean/ember_generation_data.csv",
         gen_irena="resources/clean/irena_generation_data.csv",
     output:
+        reference_years=f"{results_dir}/tables/reference_years.csv",
         demand=f"{reference_statistics_dir}/demand.csv",
         installed_capacity=f"{reference_statistics_dir}/installed_capacity.csv",
         electricity_generation=(
@@ -197,7 +198,7 @@ rule build_reference_statistics:
         f"{logs_dir}/build_reference_statistics.log",
     params:
         datasets=config["datasets"],
-        year=years,
+        year=[reference_year],
         countries=countries,
     script:
         "scripts/build_reference_statistics.py"
@@ -215,7 +216,7 @@ rule build_network_statistics:
         f"{logs_dir}/build_network_statistics.log",
     params:
         network_path=network_path,
-        year=years,
+        year=[model_year],
         countries=countries,
         shapefile=validation_config["shapefile"],
         validate_cross_border_capacity=validation_config[
@@ -228,6 +229,7 @@ rule build_network_statistics:
 
 rule make_comparison:
     input:
+        reference_years=rules.build_reference_statistics.output.reference_years,
         demand_network=f"{network_statistics_dir}/demand.csv",
         installed_capacity_network=f"{network_statistics_dir}/installed_capacity.csv",
         optimal_capacity_network=f"{network_statistics_dir}/optimal_capacity.csv",
