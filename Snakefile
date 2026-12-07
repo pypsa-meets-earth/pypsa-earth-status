@@ -360,7 +360,10 @@ rule build_reference_co2_edgar:
         reference=f"{results_dir}/tables/co2_emissions_reference.csv",
     params:
         countries=config["network_validation"]["countries"],
-        comparison_year=config.get("sector_emissions", {}).get("comparison_year", 0),
+        comparison_year=(
+            config["network_validation"].get("reference_year")
+            or config.get("sector_emissions", {}).get("comparison_year", 0)
+        ),
     shell:
         """
         python {input.script:q} --input {input.workbook:q} --network {input.network:q} --comparison-year {params.comparison_year} --countries {params.countries} --output {output.reference:q}

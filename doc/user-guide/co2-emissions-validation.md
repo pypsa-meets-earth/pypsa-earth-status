@@ -22,7 +22,7 @@ For an isolated CO₂ validation, without running the other reference-data workf
 snakemake -j 1 validate_co2_comparison
 ```
 
-The workflow uses the configured network and countries in `network_validation`. The EDGAR reference year is inferred from the network planning horizon when available. For future horizons, the latest year available in the downloaded EDGAR workbook is selected. An optional `sector_emissions.comparison_year` provides a fallback when the planning horizon cannot be determined.
+The workflow uses the configured network and countries in `network_validation`. The EDGAR reference year follows `network_validation.reference_year` when configured, followed by `sector_emissions.comparison_year` and the network planning horizon. If the requested year exceeds EDGAR coverage, the latest available year is selected and a warning is issued.
 
 The EDGAR sector mapping is maintained internally in `config/co2_sector_mapping.yaml`; users do not need to supply a mapping file.
 

@@ -70,7 +70,7 @@ def select_reference_year(
     network_path=None,
     comparison_year=None,
 ):
-    """Select the EDGAR year, prioritizing the network planning horizon."""
+    """Select the EDGAR year, prioritizing the configured reference year."""
     years = sorted({int(year) for year in available_years})
 
     if not years:
@@ -79,7 +79,7 @@ def select_reference_year(
     planning_horizon = network_planning_horizon(network_path)
 
     requested_year = (
-        planning_horizon if planning_horizon is not None else comparison_year
+        comparison_year if comparison_year not in (None, 0) else planning_horizon
     )
 
     if requested_year is None or requested_year == 0:
