@@ -34,6 +34,14 @@ A modeled sector with eligible emitting assets and zero annual emissions can app
 
 Missing or incomplete sector classification is reported with warnings and coverage diagnostics. If no sectors can be compared, the comparison is marked `unavailable` rather than reporting an invented zero comparison. Invalid data or contradictory sector mappings remain errors.
 
+### Agricultural energy emissions
+
+The EDGAR report's `Buildings` aggregate includes IPCC 1.A.4 (Other Sectors), covering residential, commercial/institutional and agriculture/forestry/fishing energy use, as well as other combustion under 1.A.5. EDGAR's `Agriculture` aggregate instead represents non-energy agricultural sources, such as liming and urea application. See Table S3 in the [EDGAR classification crosswalk](https://essd.copernicus.org/articles/17/6461/2025/essd-17-6461-2025-supplement.pdf) and the sector definitions in the reference workbook.
+
+For this reason, the comparison combines model `residential`, `services` and `agriculture` energy emissions into `buildings_and_agriculture` and compares their sum with EDGAR `Buildings`. The original model-sector breakdown is preserved in the asset and carrier tables. The combined comparison is only produced for a country and model year when eligible assets for all three model sectors are present. Otherwise, those emissions remain outside the comparison and are reflected in the coverage summary. This avoids comparing a partial model scope against the full EDGAR aggregate.
+
+Non-energy agricultural emissions are not represented by this mapping and are excluded from the comparable total. Other combustion included in EDGAR `Buildings` may not be represented in the model; the combined comparison is therefore still subject to inventory boundary differences.
+
 ## Output files
 
 Files are written under `results/<validation_name>/`.

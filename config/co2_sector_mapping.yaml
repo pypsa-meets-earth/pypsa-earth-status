@@ -24,17 +24,13 @@ sector_coupled:
   reference_sector: Industrial Combustion
   components: [Link, Load]
 
-- sector: buildings
-  model_sectors: [residential, services]
+- sector: buildings_and_agriculture
+  model_sectors: [residential, services, agriculture]
   reference_sector: Buildings
   components: [Link, Load]
+  require_all_model_sectors: true
 
 - sector: industry_process_emissions
   model_sectors: [industry_process_emissions]
   reference_sector: Processes
-  components: [Link, Load]
-
-- sector: agriculture
-  model_sectors: [agriculture]
-  reference_sector: Agriculture
   components: [Link, Load]

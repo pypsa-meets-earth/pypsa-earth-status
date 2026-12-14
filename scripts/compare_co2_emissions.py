@@ -96,6 +96,27 @@ def compare_emissions(model, reference, mappings, return_matched_assets=False):
             logger.warning("No eligible emitting assets for sector %s", sector)
             continue
 
+        # A combined reference category cannot be compared against only part
+        # of its modeled scope. Check this separately for each country and year.
+        if mapping.get("require_all_model_sectors", False):
+            expected = set(mapping["model_sectors"])
+            complete_groups = []
+            for (region, year), group in selected.groupby(["region", "model_year"]):
+                missing_sectors = expected - set(group["sector"])
+                if missing_sectors:
+                    logger.warning(
+                        "Skipping %s for %s (%s): missing modeled sectors %s",
+                        sector,
+                        region,
+                        year,
+                        sorted(missing_sectors),
+                    )
+                else:
+                    complete_groups.append(group)
+            if not complete_groups:
+                continue
+            selected = pd.concat(complete_groups)
+
         overlap = used_assets.intersection(selected.index)
         if overlap:
             raise ValueError(f"Overlapping model assets for {sector}.")
@@ -251,6 +272,12 @@ def detect_network_type(network, model):
         "residential rural heat",
         "services rural heat",
         "gas for industry",
+        "agriculture electricity",
+        "agriculture oil",
+        "agriculture gas",
+        "agriculture coal",
+        "agriculture biomass",
+        "agriculture waste",
     }
 
     load_carriers = set(network.loads.carrier.dropna().astype(str))
