@@ -13,8 +13,10 @@ import os
 import pandas as pd
 from helpers import (
     configure_logging,
+    get_validation_years,
     harmonize_carrier_names,
     read_csv_nafix,
+    select_reference_year,
     to_csv_nafix,
 )
 
@@ -32,8 +34,25 @@ def process_reference_statistics(inputs, outputs, config):
     """
     Processes demand, installed capacity, and generation data based on specified years and countries.
     """
-    year = config["network_validation"]["year"][0]
+    model_year, year = get_validation_years(config)
     countries = config["network_validation"]["countries"]
+
+    reference_years = []
+
+    def record_reference_years(df, dataset, source):
+        selected = df.groupby("region")["Year"].first()
+
+        for region in countries:
+            reference_years.append(
+                {
+                    "region": region,
+                    "dataset": dataset,
+                    "source": source,
+                    "model_year": model_year,
+                    "requested_reference_year": year,
+                    "reference_year": selected.get(region, pd.NA),
+                }
+            )
 
     datasets = config.get("datasets", {})
     demand_source = datasets.get("demand", ["ourworldindata"])[0]
@@ -45,7 +64,8 @@ def process_reference_statistics(inputs, outputs, config):
     if demand_source:
         df_demand = read_csv_nafix(inputs[demand_input_key])
         df_demand = filter_data_by_config(df_demand, "region", countries)
-        df_demand = df_demand[df_demand["Year"] == year]
+        df_demand = select_reference_year(df_demand, year)
+        record_reference_years(df_demand, "demand", demand_source)
         df_demand = df_demand[["region", "demand"]].set_index("region")
     else:
         df_demand = pd.DataFrame(columns=["demand"])
@@ -64,7 +84,8 @@ def process_reference_statistics(inputs, outputs, config):
 
     if not df_capacity.empty:
         df_capacity = filter_data_by_config(df_capacity, "region", countries)
-        df_capacity = df_capacity[df_capacity["Year"] == year]
+        df_capacity = select_reference_year(df_capacity, year)
+        record_reference_years(df_capacity, "installed_capacity", capacity_source)
         df_capacity = df_capacity.rename(columns={"Technology": "carrier"})
         df_capacity = df_capacity[["region", "carrier", "p_nom"]].set_index("region")
         df_capacity["carrier"] = harmonize_carrier_names(df_capacity["carrier"])
@@ -78,7 +99,10 @@ def process_reference_statistics(inputs, outputs, config):
     if generation_source:
         df_generation = read_csv_nafix(inputs[generation_input_key])
         df_generation = filter_data_by_config(df_generation, "region", countries)
-        df_generation = df_generation[df_generation["Year"] == year]
+        df_generation = select_reference_year(df_generation, year)
+        record_reference_years(
+            df_generation, "electricity_generation", generation_source
+        )
         df_generation = df_generation.rename(columns={"Technology": "carrier"})
         df_generation = df_generation[["region", "carrier", "generation"]].set_index(
             "region"
@@ -93,6 +117,9 @@ def process_reference_statistics(inputs, outputs, config):
             "No electricity generation source configured; electricity generation reference will be empty."
         )
     to_csv_nafix(df_generation, outputs["electricity_generation"])
+
+    if "reference_years" in outputs.keys():
+        pd.DataFrame(reference_years).to_csv(outputs["reference_years"], index=False)
 
 
 if __name__ == "__main__":

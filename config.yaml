@@ -17,7 +17,9 @@ datasets:
 network_validation:
   name: "validation_name" # Unique identifier for the validation run. Change it to keep outputs from different validation configurations separate.
   network_path: "resources/example_DE.nc" # File to the PyPSA network file to validate
-  year: [2021]  # year of the network to validate
+  year: [2021]  # legacy validation year
+  model_year:       # modeled year; defaults to the legacy year
+  reference_year:       # latest eligible reference year; defaults to model_year
   countries: ['DE', 'FR']  # country of the network to validate
   shapefile: false
   validate_cross_border_capacity: true # validation of cross border capacity

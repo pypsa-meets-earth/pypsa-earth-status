@@ -79,3 +79,24 @@ To do so, you just need to edit the `config.yaml` file to point to your network 
         countries: ["DE", "FR"] # ISO-3166 alpha-2 country codes for the countries in the network
     ```
    > At least 2 countries must be specified and they shall have at least a network line connecting them. Adding more countries than the necessary ones is possible and is not affecting the validation. For example, you can just keep ["DE", "FR"] in countries list while adding countries which belong to your region of interests.
+
+## Model and reference years
+
+The model year and reference year can be configured independently:
+
+    network_validation:
+      model_year: 2030
+      reference_year: 2023
+
+Existing configurations using `year` remain supported.
+If `reference_year` is omitted, it defaults to `model_year`.
+
+For demand, installed capacity and electricity generation, the latest
+available reference year not exceeding the requested year is selected
+independently for each country and dataset.
+
+The selected years are recorded in
+`results/<validation_name>/tables/reference_years.csv`.
+
+These options apply to individual network validation.
+The multi-network health status workflow continues to use `year`.
