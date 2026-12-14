@@ -8,12 +8,14 @@ import argparse
 import logging
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pypsa
 
 logger = logging.getLogger(__name__)
 
 ELECTRICITY_SECTOR = "power_and_heat_generation"
+ATMOSPHERE_BUS = "co2 atmosphere"
 TONNES_TO_MEGATONNES = 1e-6
 
 DETAIL_COLUMNS = [
@@ -47,14 +49,35 @@ SUMMARY_COLUMNS = GROUP_COLUMNS + [
 ]
 
 
-def snapshot_weights(n):
-    """Return generator snapshot weights, validating their completeness."""
-    weights = n.snapshot_weightings.generators.reindex(n.snapshots)
+def snapshot_weights(n, kind="generators"):
+    """Return finite nonnegative weights for the selected accounting basis."""
+    weights = n.snapshot_weightings[kind].reindex(n.snapshots)
 
-    if weights.isna().any() or (weights < 0).any():
-        raise ValueError("Invalid generator snapshot weights.")
+    if not np.isfinite(weights).all() or (weights < 0).any():
+        raise ValueError(f"Invalid {kind} snapshot weights.")
 
     return weights
+
+
+def solved_dispatch(n, component, attribute, names):
+    """Read solved dispatch, rejecting incomplete or nonfinite results."""
+    time_series = getattr(n, f"{component.lower()}s_t")
+    table = time_series[attribute].reindex(index=n.snapshots, columns=names)
+    if not np.isfinite(table).all().all():
+        raise ValueError(f"Missing or invalid {component} {attribute} dispatch.")
+    return table
+
+
+def link_bus_columns(links):
+    """Return all Link ports, including the input port."""
+    return sorted(
+        (
+            column
+            for column in links.columns
+            if column.startswith("bus") and column[3:].isdigit()
+        ),
+        key=lambda column: int(column[3:]),
+    )
 
 
 def network_country(n):
@@ -76,20 +99,23 @@ def component_regions(n, components, component_type):
     if "country" in components.columns:
         regions = components.country.fillna("").astype(str).str.strip().str.upper()
 
-    if component_type in {"Generator", "Link"}:
-        bus_column = "bus" if component_type == "Generator" else "bus0"
+    if "country" in n.buses.columns:
+        if component_type == "Link":
+            columns = link_bus_columns(components)
+        else:
+            columns = ["bus"] if "bus" in components.columns else []
 
-        missing = regions.eq("")
-
-        if "country" in n.buses.columns:
-            regions.loc[missing] = (
-                components.loc[missing, bus_column]
-                .map(n.buses.country)
-                .fillna("")
-                .astype(str)
-                .str.strip()
-                .str.upper()
-            )
+        for name in regions.index[regions.eq("")]:
+            countries = set()
+            for column in columns:
+                bus = components.at[name, column]
+                if bus == ATMOSPHERE_BUS or bus not in n.buses.index:
+                    continue
+                country = n.buses.at[bus, "country"]
+                if pd.notna(country) and str(country).strip():
+                    countries.add(str(country).strip().upper())
+            if len(countries) == 1:
+                regions.at[name] = countries.pop()
 
     fallback = network_country(n)
 
@@ -124,7 +150,7 @@ def create_detail(
 
     detail["region"] = component_regions(n, components, component_type)
 
-    if component_type == "Generator" and "co2 atmosphere" not in n.buses.index:
+    if component_type == "Generator" and ATMOSPHERE_BUS not in n.buses.index:
         detail["sector"] = ELECTRICITY_SECTOR
     else:
         detail["sector"] = metadata_column(components, "sector")
@@ -151,54 +177,41 @@ def create_detail(
 
 
 def generator_emissions(n, model_year, weights):
-    """Calculate generator emissions from dispatch and carrier CO2 factors."""
-    if n.generators.empty:
+    """Calculate fuel emissions using solved dispatch and dynamic efficiency."""
+    generators = n.generators.loc[n.generators.bus.ne(ATMOSPHERE_BUS)]
+    if generators.empty:
         return pd.DataFrame(columns=DETAIL_COLUMNS)
 
     if "co2_emissions" not in n.carriers.columns:
-        logger.warning(
-            "Network carriers have no CO2 emission factors; "
-            "generator CO2 emissions are unavailable."
-        )
+        logger.warning("Generator CO2 emission factors are unavailable.")
         return pd.DataFrame(columns=DETAIL_COLUMNS)
 
-    generators = n.generators.copy()
     factors = generators.carrier.map(n.carriers.co2_emissions)
-
-    if factors.notna().sum() == 0:
-        logger.warning(
-            "No generator CO2 emission factors are available; "
-            "generator CO2 emissions are unavailable."
-        )
+    if factors.isna().all():
+        logger.warning("Generator CO2 emission factors are unavailable.")
         return pd.DataFrame(columns=DETAIL_COLUMNS)
-
-    if factors.isna().any():
-        missing = sorted(generators.loc[factors.isna(), "carrier"].unique())
-        raise ValueError(f"Missing generator CO2 emission factors: {missing}")
-
-    efficiencies = pd.to_numeric(generators.efficiency, errors="coerce")
-    emitting = factors.ne(0)
-
-    invalid = emitting & (efficiencies.isna() | efficiencies.le(0))
-
-    if invalid.any():
+    if not np.isfinite(factors).all():
+        missing = sorted(generators.loc[~np.isfinite(factors), "carrier"].unique())
         raise ValueError(
-            "Invalid efficiencies for emitting generators: "
-            + ", ".join(generators.index[invalid].astype(str))
+            f"Missing or invalid generator CO2 emission factors: {missing}"
         )
 
-    dispatch = n.generators_t.p.reindex(
-        index=n.snapshots,
-        columns=generators.index,
-    )
-
-    if dispatch.isna().any().any():
-        raise ValueError("Missing generator dispatch.")
-
+    dispatch = solved_dispatch(n, "Generator", "p", generators.index)
     generation = dispatch.mul(weights, axis=0).sum(axis=0)
+    emissions = pd.Series(0.0, index=generators.index)
+    emitting = factors.index[factors.ne(0)]
 
-    intensity = factors.div(efficiencies.where(emitting, 1.0))
-    emissions = generation.mul(intensity)
+    if len(emitting):
+        efficiency = n.get_switchable_as_dense("Generator", "efficiency", inds=emitting)
+        if not np.isfinite(efficiency).all().all() or efficiency.le(0).any().any():
+            raise ValueError("Invalid efficiencies for emitting generators.")
+        emissions.loc[emitting] = (
+            dispatch.loc[:, emitting]
+            .div(efficiency)
+            .mul(weights, axis=0)
+            .sum(axis=0)
+            .mul(factors.loc[emitting])
+        )
 
     return create_detail(
         n,
@@ -211,58 +224,28 @@ def generator_emissions(n, model_year, weights):
     )
 
 
-def atmospheric_link_factors(n):
-    """Calculate direct atmospheric CO2 factors using KINETICS conventions."""
-    factors = pd.Series(0.0, index=n.links.index)
-
-    bus_columns = sorted(
-        (
-            column
-            for column in n.links.columns
-            if column.startswith("bus")
-            and column[3:].isdigit()
-            and int(column[3:]) >= 1
-        ),
-        key=lambda column: int(column[3:]),
-    )
-
-    for bus_column in bus_columns:
-        port = int(bus_column[3:])
-        efficiency_column = "efficiency" if port == 1 else f"efficiency{port}"
-
-        mask = n.links[bus_column].eq("co2 atmosphere")
-
-        if not mask.any():
-            continue
-
-        if efficiency_column not in n.links.columns:
-            raise ValueError(f"Missing {efficiency_column} for atmospheric Links.")
-
-        factors.loc[mask] += n.links.loc[mask, efficiency_column].fillna(0.0)
-
-    return factors
-
-
 def link_emissions(n, model_year, weights):
-    """Calculate emissions through atmospheric Link ports."""
-    factors = atmospheric_link_factors(n)
-    names = factors.index[factors.ne(0)]
+    """Integrate signed solved atmospheric flows across every Link port."""
+    emissions = pd.Series(dtype=float)
 
-    if names.empty:
+    for column in link_bus_columns(n.links):
+        names = n.links.index[n.links[column].eq(ATMOSPHERE_BUS)]
+        if names.empty:
+            continue
+        dispatch = solved_dispatch(n, "Link", f"p{column[3:]}", names)
+        emissions = emissions.add(
+            -dispatch.mul(weights, axis=0).sum(axis=0), fill_value=0.0
+        )
+
+    if emissions.empty:
         return pd.DataFrame(columns=DETAIL_COLUMNS)
 
-    links = n.links.loc[names].copy()
-
-    dispatch = n.links_t.p0.reindex(
-        index=n.snapshots,
-        columns=names,
+    links = n.links.loc[emissions.index]
+    # Port zero is not an energy input when it is an atmospheric CO2 port.
+    energy_inputs = links.index[links.bus0.ne(ATMOSPHERE_BUS)]
+    input_energy = (
+        solved_dispatch(n, "Link", "p0", energy_inputs).mul(weights, axis=0).sum(axis=0)
     )
-
-    if dispatch.isna().any().any():
-        raise ValueError("Missing atmospheric Link dispatch.")
-
-    input_energy = dispatch.mul(weights, axis=0).sum(axis=0)
-    emissions = input_energy.mul(factors.loc[names])
 
     return create_detail(
         n,
@@ -275,54 +258,48 @@ def link_emissions(n, model_year, weights):
     )
 
 
-def load_emissions(n, model_year, weights):
-    """Calculate atmospheric Load emissions from static or dynamic p_set."""
-    names = n.loads.index[n.loads.bus.eq("co2 atmosphere")]
-
-    if names.empty:
+def atmospheric_one_port_emissions(n, model_year, weights, component):
+    """Integrate actual atmospheric injections, including component signs."""
+    components = getattr(n, f"{component.lower()}s")
+    selected = components.loc[components.bus.eq(ATMOSPHERE_BUS)]
+    if selected.empty:
         return pd.DataFrame(columns=DETAIL_COLUMNS)
 
-    loads = n.loads.loc[names].copy()
-
-    # Static values are the fallback when no time series exists.
-    dispatch = pd.DataFrame(
-        {
-            name: (
-                n.loads_t.p_set[name]
-                if name in n.loads_t.p_set.columns
-                else pd.Series(n.loads.at[name, "p_set"], index=n.snapshots)
-            )
-            for name in names
-        },
-        index=n.snapshots,
-    )
-
-    if dispatch.isna().any().any():
-        raise ValueError("Missing atmospheric Load profiles.")
-
-    emissions = -dispatch.mul(weights, axis=0).sum(axis=0)
+    dispatch = solved_dispatch(n, component, "p", selected.index)
+    signs = selected.sign
+    if not np.isfinite(signs).all():
+        raise ValueError(f"Invalid atmospheric {component} signs.")
+    emissions = dispatch.mul(signs).mul(weights, axis=0).sum(axis=0)
 
     return create_detail(
         n,
-        loads,
-        "Load",
+        selected,
+        component,
         emissions,
         model_year,
-        emissions_source="load_atmosphere",
+        emissions_source=f"{component.lower()}_atmosphere",
     )
+
+
+def load_emissions(n, model_year, weights):
+    """Calculate atmospheric Load emissions from solved dispatch and signs."""
+    return atmospheric_one_port_emissions(n, model_year, weights, "Load")
 
 
 def build_statistics(n, model_year):
     """Build asset-level and aggregated CO2 statistics."""
-    weights = snapshot_weights(n)
-
+    weights = snapshot_weights(n, "generators")
     frames = [generator_emissions(n, model_year, weights)]
 
-    if "co2 atmosphere" in n.buses.index:
+    if ATMOSPHERE_BUS in n.buses.index:
+        atmospheric_weights = snapshot_weights(n, "stores")
         frames.extend(
             [
-                link_emissions(n, model_year, weights),
-                load_emissions(n, model_year, weights),
+                link_emissions(n, model_year, atmospheric_weights),
+                load_emissions(n, model_year, atmospheric_weights),
+                atmospheric_one_port_emissions(
+                    n, model_year, atmospheric_weights, "Generator"
+                ),
             ]
         )
 
