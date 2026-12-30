@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: CC0-1.0
 
-version: 0.0.1
+version: 0.1.0
 
 methodology: network_validation   # technique used in the validation:
                                   # - network_validation: to validate a single network file specified in    "network_validation" block
