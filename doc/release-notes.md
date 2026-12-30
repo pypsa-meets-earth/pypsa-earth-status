@@ -22,6 +22,8 @@ SPDX-License-Identifier: CC-BY-4.0
 
 * [Migrate dataset catalogues from CSV to YAML PR #91](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/91)
 
+* [Migrate to PyPSA 1.x and Snakemake 9 PR #87](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/87)
+
 * [Add Chilean reference datasets to the data inventory PR #81](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/81)
 
 * [Support electricity validation for sector-coupled networks PR #70](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/70)
@@ -53,6 +55,8 @@ SPDX-License-Identifier: CC-BY-4.0
 * [Handle empty networks and make validation plots robust to missing data PR #34](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/34)
 
 * [Bugfix Ember datasource to new API PR #84](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/84)
+
+* [Pin pandas below 3.1 until `country_converter` supports it PR #82](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/82)
 
 ## Version v0.0.1 - Initial Release
 
