@@ -10,7 +10,19 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ### New Features and Major Changes
 
+*
+
+### Minor Changes and bug-fixing
+
+*
+
+## Version v0.1.0 - Prototype release
+
+### New Features and Major Changes
+
 * [Migrate dataset catalogues from CSV to YAML PR #91](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/91)
+
+* [Migrate to PyPSA 1.x and Snakemake 9 PR #87](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/87)
 
 * [Add Chilean reference datasets to the data inventory PR #81](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/81)
 
@@ -20,17 +32,13 @@ SPDX-License-Identifier: CC-BY-4.0
 
 * [Add electricity generation validation based on IRENA data PR #63](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/63)
 
-* [Add optional custom subfolder to resources and results folders PR #62](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/62)
-
-* [Link year and country parameters to build_reference_statistics rule PR #58](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/58)
-
-* [Decompose clean_data into carrier-source-specific rules PR #47](https://github.com/SPSUnipi/pypsa2smspp/pull/47)
+* [Decompose clean_data into carrier-source-specific rules PR #47](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/47)
 
 * [Drop pypsa-earth submodule PR #46](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/46)
 
 * [Add an inventory for data sources available for validation PR #32](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/32)
 
-* [Add `validate_cross_border_capacity` to `network_validation` config so cross-border capacity checks can be disabled when building network validation GeoJSON outputs PR #36](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/33)
+* [Add `validate_cross_border_capacity` to `network_validation` config so cross-border capacity checks can be disabled when building network validation GeoJSON outputs PR #33](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/33)
 
 * [Add functionality to plot OSM electrical grid network plus circuit values and csv export of osm grid line voltages and their lengths PR #38](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/38)
 
@@ -48,6 +56,8 @@ SPDX-License-Identifier: CC-BY-4.0
 
 * [Bugfix Ember datasource to new API PR #84](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/84)
 
+* [Pin pandas below 3.1 until `country_converter` supports it PR #82](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/82)
+
 ## Version v0.0.1 - Initial Release
 
 ### New Features and Major Changes
@@ -56,7 +66,6 @@ SPDX-License-Identifier: CC-BY-4.0
 * [Include generation of geojson for network validation PR #3](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/3)
 * [Finalize workflow, visualization, add CI and documentation PR #6](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/6)
 * [Add documentation with MkDocs style PR #20](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/20)
-* [Add electricity generation validation based on IRENA data PR #63](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/63)
 
 ### Minor Changes and bug-fixing
 
